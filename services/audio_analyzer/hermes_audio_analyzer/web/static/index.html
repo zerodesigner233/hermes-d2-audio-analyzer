@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>hermes audio console</title>
+<style>
+  :root { --bg:#0f172a; --panel:#16213a; --line:#2a3a5c; --fg:#e6edf7; --muted:#8fa3c4; --ok:#22c55e; --bad:#ef4444; --warn:#f59e0b; --accent:#60a5fa; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif; background:var(--bg); color:var(--fg); }
+  header { padding:18px 28px; border-bottom:1px solid var(--line); display:flex; align-items:baseline; gap:14px; }
+  header h1 { margin:0; font-size:20px; }
+  header .sub { color:var(--muted); font-size:13px; }
+  main { display:grid; grid-template-columns: 360px 1fr; gap:16px; padding:16px 28px 40px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  .card h2 { margin:0 0 10px; font-size:15px; color:var(--accent); }
+  label { display:block; font-size:12px; color:var(--muted); margin:8px 0 4px; }
+  select, textarea, button { width:100%; font:inherit; }
+  select, textarea { background:#0b1222; color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:7px; }
+  textarea { font-family: Consolas, monospace; font-size:12px; height:120px; }
+  button { margin-top:10px; padding:9px 12px; border-radius:7px; border:1px solid #2b4a80; background:#1d4ed8; color:#fff; cursor:pointer; }
+  button.secondary { background:#0b1222; border-color:var(--line); color:var(--fg); }
+  button:hover { filter:brightness(1.15); }
+  #status, #compare-status { margin-top:10px; font-size:13px; padding:8px 10px; border-radius:6px; background:#0b1222; border:1px solid var(--line); }
+  #status.ok, #compare-status.ok { border-color:var(--ok); color:#bbf7d0; }
+  #status.error, #compare-status.error { border-color:var(--bad); color:#fecaca; }
+  #compare-status.breach { border-color:var(--bad); color:#fecaca; }
+  table { width:100%; border-collapse:collapse; font-size:13px; margin-top:8px; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); }
+  th { color:var(--muted); font-weight:500; }
+  td.metric { font-family: Consolas, monospace; font-size:12px; }
+  tr.bad td { color:#fca5a5; }
+  td.status-OK { color:#86efac; }
+  td.status-BREACH { color:#fca5a5; font-weight:600; }
+  td.status-NO_VALUE { color:var(--warn); }
+  #selftest-list { list-style:none; padding:0; margin:8px 0 0; font-size:13px; }
+  #selftest-list li { padding:4px 0; border-bottom:1px dashed var(--line); }
+  .PASS { color:#86efac; } .FAIL { color:#fca5a5; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .hint { color:var(--muted); font-size:12px; margin-top:6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>hermes audio console</h1>
+  <span class="sub">D2 audio_analyzer · 客观指标（LUFS / 峰值 / 静音 / 三频段）· 不输出主观调音建议</span>
+</header>
+<main>
+  <section class="card">
+    <h2>1 · 选择样本并分析</h2>
+    <label for="samples">样本文件</label>
+    <select id="samples" data-testid="samples"></select>
+    <button id="btn-analyze" data-testid="btn-analyze">分析（analyze）</button>
+    <div id="status" data-testid="status">加载样本中…</div>
+    <div class="hint">样本来自启动时 --samples 指定的目录；坏文件会返回错误而不是崩溃。</div>
+
+    <h2 style="margin-top:18px">2 · 阈值对比（compare）</h2>
+    <div class="grid2">
+      <div><label for="baseline">baseline</label><select id="baseline" data-testid="baseline"></select></div>
+      <div><label for="current">current</label><select id="current" data-testid="current"></select></div>
+    </div>
+    <label for="thresholds">thresholds (JSON)</label>
+    <textarea id="thresholds" data-testid="thresholds"></textarea>
+    <button id="btn-compare" data-testid="btn-compare">对比（compare）</button>
+    <div id="compare-status" data-testid="compare-status">尚未对比</div>
+
+    <h2 style="margin-top:18px">3 · 内置自检（selftest）</h2>
+    <button id="btn-selftest" class="secondary" data-testid="btn-selftest">运行内置自检</button>
+    <ul id="selftest-list" data-testid="selftest-list"></ul>
+  </section>
+
+  <section style="display:flex; flex-direction:column; gap:16px; min-width:0;">
+    <div class="card">
+      <h2>分析报告</h2>
+      <table id="report-table" data-testid="report-table">
+        <thead><tr><th>指标</th><th>值</th></tr></thead>
+        <tbody id="report-rows"></tbody>
+      </table>
+      <div class="hint" id="report-meta"></div>
+    </div>
+    <div class="card">
+      <h2>阈值对比结果</h2>
+      <table id="compare-table" data-testid="compare-table">
+        <thead><tr><th>指标</th><th>baseline</th><th>current</th><th>Δ</th><th>阈值</th><th>状态</th></tr></thead>
+        <tbody id="compare-rows"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+let DEFAULT_THRESHOLDS = {};
+
+async function post(url, body) {
+  const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  return { status: res.status, data: await res.json() };
+}
+
+function fmt(v) {
+  if (v === null || v === undefined) return "N/A";
+  if (typeof v === "boolean") return v ? "是" : "否";
+  if (typeof v === "number") return Number.isInteger(v) ? String(v) : v.toFixed(2);
+  return String(v);
+}
+
+function setStatus(el, cls, text) { el.className = cls; el.textContent = text; }
+
+async function loadSamples() {
+  const res = await fetch("/api/samples");
+  const data = await res.json();
+  DEFAULT_THRESHOLDS = data.default_thresholds || {};
+  const opts = data.samples.map((s) => `<option value="${s.name}">${s.name}</option>`).join("");
+  $("samples").innerHTML = opts;
+  $("baseline").innerHTML = opts;
+  $("current").innerHTML = opts;
+  if (data.samples.length > 1) { $("current").selectedIndex = 1; }
+  $("thresholds").value = JSON.stringify(DEFAULT_THRESHOLDS, null, 2);
+  setStatus($("status"), "", `样本目录就绪：${data.samples.length} 个文件`);
+}
+
+function renderReport(report) {
+  const m = report.metrics;
+  const rows = [
+    ["integrated_lufs", fmt(m.integrated_lufs) + (m.integrated_lufs === null ? "" : " LUFS")],
+    ["true_peak_dbfs", fmt(m.true_peak_dbfs) + (m.true_peak_dbfs === null ? "" : " dBFS (近似)")],
+    ["sample_peak_dbfs", fmt(m.sample_peak_dbfs) + " dBFS"],
+    ["rms_dbfs", fmt(m.rms_dbfs) + " dBFS"],
+    ["clipped", fmt(m.clipped)],
+    ["silence_ratio", m.silence_ratio.toFixed(4)],
+    ["band.low_rms_dbfs", fmt(m.band.low_rms_dbfs) + " dBFS"],
+    ["band.mid_rms_dbfs", fmt(m.band.mid_rms_dbfs) + " dBFS"],
+    ["band.high_rms_dbfs", fmt(m.band.high_rms_dbfs) + " dBFS"],
+  ];
+  $("report-rows").innerHTML = rows.map(([k, v]) =>
+    `<tr data-metric="${k}" class="${(k === "clipped" && m.clipped) ? "bad" : ""}"><td class="metric">${k}</td><td>${v}</td></tr>`).join("");
+  $("report-meta").textContent = `文件：${report.input.path} · sha256：${report.input.sha256.slice(0, 16)}… · 时长 ${report.input.duration_s}s · schema ${report.schema_version}`;
+}
+
+$("btn-analyze").addEventListener("click", async () => {
+  const name = $("samples").value;
+  setStatus($("status"), "", `分析中：${name} …`);
+  try {
+    const { data } = await post("/api/analyze", { name });
+    if (!data.ok) { $("report-rows").innerHTML = ""; $("report-meta").textContent = ""; setStatus($("status"), "error", "分析失败：" + data.error); return; }
+    renderReport(data.report);
+    setStatus($("status"), "ok", "分析完成：" + name);
+  } catch (e) { setStatus($("status"), "error", "请求错误：" + e); }
+});
+
+$("btn-compare").addEventListener("click", async () => {
+  let thresholds;
+  try { thresholds = JSON.parse($("thresholds").value); }
+  catch (e) { setStatus($("compare-status"), "error", "阈值不是合法 JSON：" + e.message); return; }
+  const body = { baseline: $("baseline").value, current: $("current").value, thresholds };
+  setStatus($("compare-status"), "", "对比中…");
+  try {
+    const { data } = await post("/api/compare", body);
+    if (!data.ok) { setStatus($("compare-status"), "error", "对比失败：" + data.error); return; }
+    const c = data.compare;
+    $("compare-rows").innerHTML = c.rows.map((r) => {
+      const rule = [r.min !== null ? "≥" + r.min : "", r.max !== null ? "≤" + r.max : ""].filter(Boolean).join(" ") || "—";
+      return `<tr data-metric="${r.metric}"><td class="metric">${r.metric}</td><td>${fmt(r.baseline)}</td><td>${fmt(r.current)}</td><td>${fmt(r.delta)}</td><td>${rule}</td><td class="status-${r.status}">${r.status}</td></tr>`;
+    }).join("");
+    if (c.ok) setStatus($("compare-status"), "ok", `通过：没有超阈值项（changed: ${c.changed.length}）`);
+    else setStatus($("compare-status"), "breach", `有超阈值项 ${c.breaches.length} 个：${c.breaches.join(", ")}`);
+  } catch (e) { setStatus($("compare-status"), "error", "请求错误：" + e); }
+});
+
+$("btn-selftest").addEventListener("click", async () => {
+  $("selftest-list").innerHTML = "<li>运行中…</li>";
+  try {
+    const { data } = await post("/api/selftest", {});
+    $("selftest-list").innerHTML = data.checks.map((c) =>
+      `<li data-check="${c.name}"><span class="${c.ok ? "PASS" : "FAIL"}">${c.ok ? "PASS" : "FAIL"}</span> · ${c.name} <span class="hint">${c.detail}</span></li>`).join("");
+  } catch (e) { $("selftest-list").innerHTML = `<li class="FAIL">请求错误：${e}</li>`; }
+});
+
+loadSamples().catch((e) => setStatus($("status"), "error", "初始化失败：" + e));
+</script>
+</body>
+</html>

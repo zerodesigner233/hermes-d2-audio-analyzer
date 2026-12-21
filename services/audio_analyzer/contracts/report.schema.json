@@ -1,0 +1,292 @@
+{
+  "$defs": {
+    "BandEnergy": {
+      "description": "三段能量（dBFS RMS 近似）：low < 250Hz；mid 250–4000Hz；high > 4000Hz。\n\n由二阶滤波器 + volumedetect 的 mean_volume 得到，不是砖墙分频，仅作相对比较。",
+      "properties": {
+        "low_rms_dbfs": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Low Rms Dbfs"
+        },
+        "mid_rms_dbfs": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mid Rms Dbfs"
+        },
+        "high_rms_dbfs": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "High Rms Dbfs"
+        },
+        "band_edges_hz": {
+          "default": [
+            250.0,
+            4000.0
+          ],
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Band Edges Hz",
+          "type": "array"
+        }
+      },
+      "title": "BandEnergy",
+      "type": "object"
+    },
+    "InputInfo": {
+      "description": "输入文件信息。path 只记文件名（不记绝对路径，保证可复现 hash 与机器无关）。",
+      "properties": {
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "title": "Sha256",
+          "type": "string"
+        },
+        "size_bytes": {
+          "title": "Size Bytes",
+          "type": "integer"
+        },
+        "format_name": {
+          "default": "",
+          "title": "Format Name",
+          "type": "string"
+        },
+        "codec": {
+          "default": "",
+          "title": "Codec",
+          "type": "string"
+        },
+        "sample_rate": {
+          "default": 0,
+          "title": "Sample Rate",
+          "type": "integer"
+        },
+        "channels": {
+          "default": 0,
+          "title": "Channels",
+          "type": "integer"
+        },
+        "duration_s": {
+          "default": 0.0,
+          "title": "Duration S",
+          "type": "number"
+        },
+        "bit_rate": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bit Rate"
+        }
+      },
+      "required": [
+        "path",
+        "sha256",
+        "size_bytes"
+      ],
+      "title": "InputInfo",
+      "type": "object"
+    },
+    "Metrics": {
+      "properties": {
+        "integrated_lufs": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Integrated Lufs"
+        },
+        "true_peak_dbfs": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "True Peak Dbfs"
+        },
+        "true_peak_is_approx": {
+          "default": true,
+          "title": "True Peak Is Approx",
+          "type": "boolean"
+        },
+        "sample_peak_dbfs": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sample Peak Dbfs"
+        },
+        "rms_dbfs": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rms Dbfs"
+        },
+        "clipped": {
+          "default": false,
+          "title": "Clipped",
+          "type": "boolean"
+        },
+        "silence_ratio": {
+          "default": 0.0,
+          "title": "Silence Ratio",
+          "type": "number"
+        },
+        "silence_segments": {
+          "items": {
+            "$ref": "#/$defs/SilenceSegment"
+          },
+          "title": "Silence Segments",
+          "type": "array"
+        },
+        "silence_threshold_db": {
+          "default": -50.0,
+          "title": "Silence Threshold Db",
+          "type": "number"
+        },
+        "silence_min_duration_s": {
+          "default": 0.5,
+          "title": "Silence Min Duration S",
+          "type": "number"
+        },
+        "band": {
+          "$ref": "#/$defs/BandEnergy"
+        }
+      },
+      "title": "Metrics",
+      "type": "object"
+    },
+    "SilenceSegment": {
+      "properties": {
+        "start_s": {
+          "title": "Start S",
+          "type": "number"
+        },
+        "end_s": {
+          "title": "End S",
+          "type": "number"
+        },
+        "duration_s": {
+          "title": "Duration S",
+          "type": "number"
+        }
+      },
+      "required": [
+        "start_s",
+        "end_s",
+        "duration_s"
+      ],
+      "title": "SilenceSegment",
+      "type": "object"
+    },
+    "ToolVersions": {
+      "properties": {
+        "ffmpeg": {
+          "default": "",
+          "title": "Ffmpeg",
+          "type": "string"
+        },
+        "ffprobe": {
+          "default": "",
+          "title": "Ffprobe",
+          "type": "string"
+        },
+        "analyzer": {
+          "default": "hermes-audio-analyzer 0.1.0",
+          "title": "Analyzer",
+          "type": "string"
+        }
+      },
+      "title": "ToolVersions",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "schema_version": {
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "analyzed_at": {
+      "title": "Analyzed At",
+      "type": "string"
+    },
+    "input": {
+      "$ref": "#/$defs/InputInfo"
+    },
+    "metrics": {
+      "$ref": "#/$defs/Metrics"
+    },
+    "tool_versions": {
+      "$ref": "#/$defs/ToolVersions"
+    },
+    "warnings": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Warnings",
+      "type": "array"
+    }
+  },
+  "required": [
+    "input",
+    "metrics"
+  ],
+  "title": "hermes audio report (schema_version 1.0)",
+  "type": "object"
+}
